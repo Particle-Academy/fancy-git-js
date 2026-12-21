@@ -26,6 +26,9 @@ works in this repo.
 - `diff()` always passes `--date-order`. It changes nothing in a diff, but
   `git diff --no-index` rejects it, and git falls into that mode by itself when
   two arguments point outside the repository. Do not remove it.
+- `NodeProcessRunner.gitEnvironment()` goes into every child's environment. It
+  is what stops hooks, `core.fsmonitor` and `gpg.program` from running; keep it
+  in step with `SymfonyProcessRunner::gitEnvironment()` in fancy-git-php.
 - The core has no GitHub, GitLab or Bitbucket SDK dependency; provider
   integrations are separate adapter packages.
 

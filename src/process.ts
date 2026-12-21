@@ -13,13 +13,58 @@ export interface ProcessRunner {
   run(command: string, args: string[], options?: CommandOptions): Promise<ProcessResult>;
 }
 
+export interface NodeProcessRunnerOptions {
+  /**
+   * Run the repository's hooks. Off by default, because a hook is a program the
+   * repository itself names. Git LFS needs them; turn them on only for a
+   * repository you trust.
+   */
+  allowHooks?: boolean;
+}
+
 export class NodeProcessRunner implements ProcessRunner {
+  private readonly allowHooks: boolean;
+
+  constructor(options: NodeProcessRunnerOptions = {}) {
+    this.allowHooks = options.allowHooks ?? false;
+  }
+
+  /**
+   * Settings that outrank the repository's own config, and the variables that
+   * carry them. Each setting stops a command from running a program the
+   * repository names: core.fsmonitor (status), log.showSignature (log runs
+   * gpg.program), the fd:: transport next to ext::, and hooks unless the host
+   * asked for them. They travel as GIT_CONFIG_COUNT (git 2.31 or newer) after any
+   * the host already passes, so the argument list does not change. git never
+   * prompts for a password, since nothing could answer.
+   */
+  gitEnvironment(): Record<string, string> {
+    const settings: Array<[string, string]> = [
+      ["core.fsmonitor", "false"],
+      ["log.showSignature", "false"],
+      ["protocol.ext.allow", "never"],
+      ["protocol.fd.allow", "never"],
+    ];
+    if (!this.allowHooks) settings.push(["core.hooksPath", "/dev/null"]);
+    const given = process.env.GIT_CONFIG_COUNT ?? "";
+    const first = /^\d+$/.test(given) ? Number(given) : 0;
+    const env: Record<string, string> = {};
+    settings.forEach(([key, value], offset) => {
+      env[`GIT_CONFIG_KEY_${first + offset}`] = key;
+      env[`GIT_CONFIG_VALUE_${first + offset}`] = value;
+    });
+    env.GIT_CONFIG_COUNT = String(first + settings.length);
+    env.GIT_TERMINAL_PROMPT = process.env.GIT_TERMINAL_PROMPT ?? "0";
+    return env;
+  }
+
   async run(command: string, args: string[], options: CommandOptions = {}): Promise<ProcessResult> {
     // A bare name would let Windows pick a same-named file in the working
     // directory; see executable.ts. A host's own runner never comes through here.
     const executable = resolveExecutable(command);
+    const env = { ...process.env, ...this.gitEnvironment() };
     return new Promise((resolve, reject) => {
-      const child = spawn(executable, args, { shell: false, windowsHide: true });
+      const child = spawn(executable, args, { shell: false, windowsHide: true, env });
       let stdout = "";
       let stderr = "";
       let timedOut = false;

@@ -246,7 +246,8 @@ export class GitRepository {
     // git switches to that mode by itself when two arguments point outside the
     // repository, which would make this method a way to read any file on the
     // machine, so the option pins every call to the repository.
-    const args = ["diff", "--no-ext-diff", "--binary", "--date-order"];
+    // --no-textconv: a repository's config can name a textconv program.
+    const args = ["diff", "--no-ext-diff", "--binary", "--no-textconv", "--date-order"];
     if (query.staged) args.push("--cached");
     if (query.from) {
       assertNotOption(query.from, "diff ref");

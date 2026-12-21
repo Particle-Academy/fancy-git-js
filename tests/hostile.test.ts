@@ -4,11 +4,12 @@
 // that shows plain git doing the bad thing, so a pass cannot come from a git that
 // would not have done it anyway. fancy-git-php holds the same cases.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitError } from "../src/errors.js";
+import { NodeProcessRunner } from "../src/process.js";
 import { GitRepository } from "../src/repository.js";
 import { StubProcessRunner } from "../src/testing.js";
 import type { OperationProposal } from "../src/types.js";
@@ -70,6 +71,143 @@ async function failure(call: () => Promise<unknown>): Promise<string> {
     return `${String(error)}\n${(error as Error).stack ?? ""}`;
   }
 }
+
+/** A shell command for a config value or a hook that leaves `marker` behind when it runs. */
+const plant = (marker: string) => `echo ran > '${marker.replaceAll("\\", "/")}'`;
+
+function plantHook(dir: string, name: string, marker: string): void {
+  mkdirSync(join(dir, ".git", "hooks"), { recursive: true });
+  writeFileSync(join(dir, ".git", "hooks", name), `#!/bin/sh\n${plant(marker)}\n`);
+  chmodSync(join(dir, ".git", "hooks", name), 0o755);
+}
+
+async function settle(call: () => Promise<unknown>): Promise<void> {
+  try {
+    await call();
+  } catch (error) {
+    // Failing is fine. Running the program is not.
+    expect(error).toBeInstanceOf(GitError);
+  }
+}
+
+describe("programs the repository's own config names", () => {
+  it("are not run by reads", async () => {
+    const dir = repo("app");
+    writeFileSync(join(dir, "a.txt"), "1\n");
+    writeFileSync(join(dir, ".gitattributes"), "*.txt diff=evil\n");
+    git(dir, ["add", "."]);
+    commit(dir, "first");
+    writeFileSync(join(dir, "a.txt"), "2\n");
+    const marker = join(root, "ran");
+    const repository = new GitRepository(dir);
+
+    const cases: Array<[string, string[], () => Promise<unknown>]> = [
+      ["core.fsmonitor", ["status"], () => repository.status()],
+      ["diff.evil.textconv", ["diff"], () => repository.diff()],
+      ["diff.evil.command", ["diff"], () => repository.diff()],
+      ["diff.external", ["diff"], () => repository.diff()],
+    ];
+    for (const [key, control, read] of cases) {
+      git(dir, ["config", key, plant(marker) + (key === "core.fsmonitor" ? "; false" : "; cat <")]);
+      git(dir, control, true);
+      expect(existsSync(marker), `the control for ${key} did not fire`).toBe(true);
+      unlinkSync(marker);
+      await settle(read);
+      expect(existsSync(marker), key).toBe(false);
+      git(dir, ["config", "--unset", key]);
+    }
+  });
+
+  it("include no signature program run by log", async () => {
+    const dir = repo("app");
+    const marker = join(root, "ran");
+    const program = join(root, "gpg.sh");
+    writeFileSync(program, `#!/bin/sh\n${plant(marker)}\n`);
+    chmodSync(program, 0o755);
+    const tree = git(dir, ["write-tree"]).trim();
+    const raw = join(root, "commit");
+    writeFileSync(
+      raw,
+      `tree ${tree}\nauthor A <a@example.com> 1 +0000\ncommitter A <a@example.com> 1 +0000\n` +
+        "gpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----\n\nsigned\n",
+    );
+    const id = git(dir, ["hash-object", "-t", "commit", "-w", raw]).trim();
+    git(dir, ["update-ref", "refs/heads/main", id]);
+    git(dir, ["config", "log.showSignature", "true"]);
+    git(dir, ["config", "gpg.program", program.replaceAll("\\", "/")]);
+    git(dir, ["log"], true);
+    expect(existsSync(marker), "the control did not fire").toBe(true);
+    unlinkSync(marker);
+
+    expect((await new GitRepository(dir).log())[0]!.subject).toBe("signed");
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("include no hook", async () => {
+    const origin = repo("origin");
+    commit(origin, "first");
+    const dir = join(root, "clone");
+    git(root, ["clone", "-q", origin, dir]);
+    git(dir, ["config", "user.name", "Ada"]);
+    git(dir, ["config", "user.email", "ada@example.com"]);
+    const names = ["post-checkout", "pre-commit", "commit-msg", "post-commit", "pre-push"];
+    for (const name of names) plantHook(dir, name, join(root, name));
+    const fired = () => names.filter((name) => existsSync(join(root, name)));
+    const clear = () => names.forEach((name) => existsSync(join(root, name)) && unlinkSync(join(root, name)));
+
+    const use = async (repository: GitRepository, branch: string) => {
+      git(dir, ["branch", branch]);
+      await repository.checkout(branch);
+      writeFileSync(join(dir, `${branch}.txt`), "x\n");
+      await repository.stage([`${branch}.txt`]);
+      await repository.commit(branch);
+      await repository.push("origin", branch);
+      const seen = fired();
+      clear();
+      return seen;
+    };
+
+    expect(await use(new GitRepository(dir, new NodeProcessRunner({ allowHooks: true })), "one")).toEqual(names); // the control
+    expect(await use(new GitRepository(dir), "two")).toEqual([]);
+    // Not even when the repository points core.hooksPath at them itself.
+    git(dir, ["config", "core.hooksPath", join(dir, ".git", "hooks").replaceAll("\\", "/")]);
+    expect(await use(new GitRepository(dir), "three")).toEqual([]);
+  });
+
+  it("include no fd:: transport on a configured remote", async () => {
+    const dir = repo("app");
+    git(dir, ["config", "remote.evil.url", "fd::17"]);
+    // Allowed, git waits on a descriptor that may never answer; on Windows it hangs.
+    await expect(new GitRepository(dir).fetch("evil", { timeoutMs: 20_000 })).rejects.toThrow("'fd' not allowed");
+  });
+
+  it("are switched off by settings added after the host's own", () => {
+    process.env.GIT_CONFIG_COUNT = "1";
+    process.env.GIT_CONFIG_KEY_0 = "user.name";
+    process.env.GIT_CONFIG_VALUE_0 = "Host";
+    const env = new NodeProcessRunner().gitEnvironment();
+    const pairs: Record<string, string> = {};
+    for (let i = 1; i < Number(env.GIT_CONFIG_COUNT); i += 1) pairs[env[`GIT_CONFIG_KEY_${i}`]!] = env[`GIT_CONFIG_VALUE_${i}`]!;
+
+    expect(env.GIT_CONFIG_COUNT).toBe("6");
+    expect(env.GIT_CONFIG_KEY_0).toBeUndefined();
+    expect(pairs).toEqual({
+      "core.fsmonitor": "false",
+      "log.showSignature": "false",
+      "protocol.ext.allow": "never",
+      "protocol.fd.allow": "never",
+      "core.hooksPath": "/dev/null",
+    });
+    expect(env.GIT_TERMINAL_PROMPT).toBe("0");
+    expect(Object.values(new NodeProcessRunner({ allowHooks: true }).gitEnvironment())).not.toContain("core.hooksPath");
+  });
+
+  it("include no textconv in diff's arguments", async () => {
+    const runner = new StubProcessRunner([""]);
+    await new GitRepository(".", runner).diff();
+    expect(runner.calls[0]!.args).toEqual(expect.arrayContaining(["--no-textconv", "--no-ext-diff"]));
+  });
+});
 
 describe("proposals", () => {
   it("never echo a credential in a remote", async () => {

@@ -62,6 +62,11 @@ const proposal = await repository.commit("Fix typo", { pendingMode: "propose" })
 - **Option-shaped input is refused.** A ref or remote starting with `-`, or a
   remote using the `ext::` / `fd::` transport helpers, throws `invalid_argument`
   rather than reaching git.
+- **Hooks do not run, and neither does any program the repository's config
+  names** (`core.fsmonitor`, diff `textconv`, `gpg.program`). For a trusted
+  repository that needs hooks (Git LFS), pass
+  `new NodeProcessRunner({ allowHooks: true })`. Your own `ProcessRunner` must
+  set `NodeProcessRunner.gitEnvironment()` itself. Needs git 2.31+.
 - **A proposal never shows a credential.** A remote URL in a proposal has its
   userinfo (http/https) or password (other schemes) removed, so replaying a
   proposal does not carry the credential. Use a named remote or a credential
