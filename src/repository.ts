@@ -91,11 +91,44 @@ function assertSafeRemote(remote: string, label = "remote"): void {
   }
 }
 
+/** A path's segments with `.` and `..` resolved, or null if `..` climbs above the root. */
+function segments(path: string): string[] | null {
+  const out: string[] = [];
+  for (const segment of path.split(/[\\/]+/)) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      if (out.length === 0) return null;
+      out.pop();
+      continue;
+    }
+    out.push(segment);
+  }
+  return out;
+}
+
 export class GitRepository {
   readonly directory: string;
 
   constructor(directory: string, private readonly runner: ProcessRunner = new NodeProcessRunner()) {
     this.directory = resolve(directory);
+  }
+
+  /**
+   * A diff argument naming a file outside the repository directory is refused
+   * before git sees it. Lexical only: absolute paths, and `..` segments that climb
+   * out of the directory. A ref never has either (`main..feature` is one segment),
+   * so refs pass. git refuses the rest itself, now that diff cannot leave the
+   * repository.
+   */
+  private assertInsideDirectory(value: string, label: string): void {
+    const windows = process.platform === "win32";
+    const absolute = value.startsWith("/") || value.startsWith("\\") || /^[A-Za-z]:/.test(value);
+    const base = segments(this.directory);
+    const target = segments(absolute ? value : `${this.directory}/${value}`);
+    const same = (a: string, b: string) => (windows ? a.toLowerCase() === b.toLowerCase() : a === b);
+    const inside =
+      base !== null && target !== null && target.length >= base.length && base.every((segment, i) => same(segment, target[i]!));
+    if (!inside) throw new GitError("invalid_argument", `Refusing ${label} outside the repository: ${value}`);
   }
 
   private async git(args: string[], options?: CommandOptions): Promise<string> {
@@ -182,17 +215,26 @@ export class GitRepository {
   }
 
   async diff(query: DiffQuery = {}): Promise<Diff> {
-    const args = ["diff", "--no-ext-diff", "--binary"];
+    // --date-order changes nothing in a diff, but `git diff --no-index` rejects it.
+    // git switches to that mode by itself when two arguments point outside the
+    // repository, which would make this method a way to read any file on the
+    // machine, so the option pins every call to the repository.
+    const args = ["diff", "--no-ext-diff", "--binary", "--date-order"];
     if (query.staged) args.push("--cached");
     if (query.from) {
       assertNotOption(query.from, "diff ref");
+      this.assertInsideDirectory(query.from, "diff ref");
       args.push(query.from);
     }
     if (query.to) {
       assertNotOption(query.to, "diff ref");
+      this.assertInsideDirectory(query.to, "diff ref");
       args.push(query.to);
     }
-    if (query.paths?.length) args.push("--", ...query.paths);
+    if (query.paths?.length) {
+      for (const path of query.paths) this.assertInsideDirectory(String(path), "diff path");
+      args.push("--", ...query.paths);
+    }
     const patch = await this.git(args, query);
     const files = [...patch.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)].map((match) => match[2]!);
     return { patch, files };

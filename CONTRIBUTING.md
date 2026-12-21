@@ -23,6 +23,9 @@ works in this repo.
   caller. A value git would parse as an option (leading `-`) or a
   command-executing transport helper (`ext::`, `fd::`) must never reach git as a
   positional argument. `src/repository.ts` rejects both with `invalid_argument`.
+- `diff()` always passes `--date-order`. It changes nothing in a diff, but
+  `git diff --no-index` rejects it, and git falls into that mode by itself when
+  two arguments point outside the repository. Do not remove it.
 - The core has no GitHub, GitLab or Bitbucket SDK dependency; provider
   integrations are separate adapter packages.
 

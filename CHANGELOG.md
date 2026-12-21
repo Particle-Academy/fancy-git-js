@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **`GitRepository.diff()` could read files outside the repository.** When two
+  refs or paths named files outside the repository, git switched to comparing
+  plain files and the result (or the error) carried their contents. `diff()` now
+  always compares inside the repository, keeps paths after `--`, and refuses a
+  ref or path that leads outside the repository directory with
+  `invalid_argument`. **What to do:** upgrade. If you passed paths relative to a
+  directory above the one you gave `GitRepository`, pass them relative to that
+  directory instead.
 - Patch the Vite development dependency tree for GHSA-p4f5-76q4-ffq7; dev-server only; the published package is unchanged.
 
 ### Changed
