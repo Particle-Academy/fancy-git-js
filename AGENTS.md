@@ -62,6 +62,10 @@ const proposal = await repository.commit("Fix typo", { pendingMode: "propose" })
 - **Option-shaped input is refused.** A ref or remote starting with `-`, or a
   remote using the `ext::` / `fd::` transport helpers, throws `invalid_argument`
   rather than reaching git.
+- **A proposal never shows a credential.** A remote URL in a proposal has its
+  userinfo (http/https) or password (other schemes) removed, so replaying a
+  proposal does not carry the credential. Use a named remote or a credential
+  helper.
 - **`diff()` stays inside the repository.** A ref or path that is absolute
   outside the repository directory, or climbs out of it with `..`, throws
   `invalid_argument`.

@@ -13,7 +13,7 @@ import type {
   WorkingTreeStatus,
 } from "./types.js";
 import { NodeProcessRunner, type ProcessRunner } from "./process.js";
-import { GitError } from "./errors.js";
+import { GitError, redactSecrets } from "./errors.js";
 
 const FIELD = "\x1f";
 const RECORD = "\x1e";
@@ -89,6 +89,33 @@ function assertSafeRemote(remote: string, label = "remote"): void {
   if (/^(ext|fd)::/i.test(remote)) {
     throw new GitError("invalid_argument", `Refusing ${label} using a disallowed transport helper: ${remote}`);
   }
+}
+
+/**
+ * A remote as a proposal may show it. A proposal is made to be shown, logged and
+ * passed between agents, so it never carries a credential: userinfo is dropped
+ * from an http(s) URL (a lone user there is often a token), a password is dropped
+ * from any other scheme's URL (`ssh://git@host` keeps its user), and
+ * redactSecrets() removes the shapes it knows, such as `access_token=`. String
+ * operations only, so no input can make this slow.
+ */
+function scrubRemote(remote: string): string {
+  const scheme = remote.indexOf("://");
+  if (scheme > 0 && /^[A-Za-z][A-Za-z0-9+.-]*$/.test(remote.slice(0, scheme))) {
+    const start = scheme + 3;
+    let end = start;
+    while (end < remote.length && !"/?#".includes(remote[end]!)) end += 1;
+    const authority = remote.slice(start, end);
+    const at = authority.lastIndexOf("@");
+    if (at !== -1) {
+      const userinfo = authority.slice(0, at);
+      const http = ["http", "https"].includes(remote.slice(0, scheme).toLowerCase());
+      const colon = userinfo.indexOf(":");
+      const kept = http ? "" : colon === -1 ? `${userinfo}@` : `${userinfo.slice(0, colon)}@`;
+      remote = remote.slice(0, start) + kept + authority.slice(at + 1) + remote.slice(end);
+    }
+  }
+  return redactSecrets(remote);
 }
 
 /** A path's segments with `.` and `..` resolved, or null if `..` climbs above the root. */
@@ -273,7 +300,10 @@ export class GitRepository {
 
   async fetch(remote = "origin", options: MutationOptions = {}): Promise<void | OperationProposal> {
     assertSafeRemote(remote);
-    if (options.pendingMode === "propose") return { operation: "fetch", arguments: { remote }, summary: `Fetch ${remote}` };
+    if (options.pendingMode === "propose") {
+      const shown = scrubRemote(remote);
+      return { operation: "fetch", arguments: { remote: shown }, summary: `Fetch ${shown}` };
+    }
     await this.git(["fetch", "--progress", remote], options);
   }
 
@@ -281,14 +311,17 @@ export class GitRepository {
     if (remote) assertSafeRemote(remote);
     if (branch) assertNotOption(branch, "branch");
     const args = [remote, branch].filter((value): value is string => Boolean(value));
-    if (options.pendingMode === "propose") return { operation: "pull", arguments: { remote: remote ?? null, branch: branch ?? null }, summary: "Pull remote changes" };
+    if (options.pendingMode === "propose") return { operation: "pull", arguments: { remote: remote ? scrubRemote(remote) : null, branch: branch ?? null }, summary: "Pull remote changes" };
     await this.git(["pull", "--ff-only", ...args], options);
   }
 
   async push(remote = "origin", branch?: string, options: MutationOptions = {}): Promise<void | OperationProposal> {
     assertSafeRemote(remote);
     if (branch) assertNotOption(branch, "branch");
-    if (options.pendingMode === "propose") return { operation: "push", arguments: { remote, branch: branch ?? null }, summary: `Push to ${remote}` };
+    if (options.pendingMode === "propose") {
+      const shown = scrubRemote(remote);
+      return { operation: "push", arguments: { remote: shown, branch: branch ?? null }, summary: `Push to ${shown}` };
+    }
     await this.git(["push", "--progress", remote, ...(branch ? [branch] : [])], options);
   }
 }
