@@ -10,13 +10,20 @@ import type { GitErrorCode } from "./types.js";
  *
  * Kept identical to `FancyGit\Error\GitException::redact()` in fancy-git-php;
  * both suites read the same `tests/fixtures/redaction-cases.json`.
+ *
+ * The text comes from git and from remote servers, so every pattern must stay
+ * linear: a pattern that backtracks quadratically blocks the event loop, which
+ * is a way to hang the caller. `tests/redaction.test.ts` runs hostile inputs in
+ * a child with a hard timeout.
  */
 const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   // Credential headers: keep the header name and auth scheme, drop the value.
   [/\b((?:proxy-)?authorization\s*:\s*(?:(?:bearer|basic|token)\s+)?)[^\s,;'"]+/gi, "$1[REDACTED]"],
   [/\b((?:private|job|deploy)-token\s*:\s*)[^\s,;'"]+/gi, "$1[REDACTED]"],
   // A credential in a query string or an assignment: private_token=, access_token=, password=, client_secret=.
-  [/\b([\w-]*(?:token|password|passwd|secret)=)[^\s&#,;'"]+/gi, "$1[REDACTED]"],
+  // Only the key's last word is matched. The `[\w-]*` prefix this once had was
+  // kept in the output anyway, and was quadratic on "a-a-a-...".
+  [/((?:token|password|passwd|secret)=)[^\s&#,;'"]+/gi, "$1[REDACTED]"],
   // Host-issued token shapes, wherever they appear.
   [/gh[pousr]_[A-Za-z0-9_]{20,}/g, "[REDACTED]"],
   [/github_pat_[A-Za-z0-9_]{20,}/g, "[REDACTED]"],

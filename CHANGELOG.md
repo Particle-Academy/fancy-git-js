@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `invalid_argument`. **What to do:** upgrade. If you passed paths relative to a
   directory above the one you gave `GitRepository`, pass them relative to that
   directory instead.
+- **`redactSecrets()` could hang on hostile text.** One pattern took quadratic
+  time on certain long runs of characters, and git and remote servers decide
+  what text an error carries, so a crafted message could block the event loop
+  for minutes. Every pattern is now linear; what is redacted on normal text is
+  unchanged. **What to do:** upgrade; nothing else.
 - Patch the Vite development dependency tree for GHSA-p4f5-76q4-ffq7; dev-server only; the published package is unchanged.
 
 ### Changed
