@@ -127,6 +127,26 @@ describe("programs the repository's own config names", () => {
     }
   });
 
+  // Whether the fsmonitor control fires depends on the runner's git, so this
+  // proves the other half on every platform: a git started by the real runner
+  // reads the disabling values, not the ones the repository set.
+  it("are overridden in the git the runner starts", async () => {
+    const dir = repo("app");
+    const hooks = `${dir.replaceAll("\\", "/")}/.git/hooks`;
+    git(dir, ["config", "core.fsmonitor", plant(join(root, "ran"))]);
+    git(dir, ["config", "core.hooksPath", hooks]);
+    git(dir, ["config", "log.showSignature", "true"]);
+    git(dir, ["config", "protocol.fd.allow", "always"]);
+    const read = async (key: string, runner = new NodeProcessRunner()) =>
+      (await runner.run("git", ["-C", dir, "config", "--get", key])).stdout.trim();
+
+    expect(await read("core.fsmonitor")).toBe("false");
+    expect(await read("core.hooksPath")).toBe("/dev/null");
+    expect(await read("log.showSignature")).toBe("false");
+    expect(await read("protocol.fd.allow")).toBe("never");
+    expect(await read("core.hooksPath", new NodeProcessRunner({ allowHooks: true }))).toBe(hooks);
+  });
+
   it("include no signature program run by log", async () => {
     const dir = repo("app");
     const marker = join(root, "ran");
