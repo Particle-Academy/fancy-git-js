@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The LICENSE file carries the full MIT text.** It was shortened before. The licence itself is unchanged, so there is nothing to do.
 - `diff()` names a file correctly when its path contains ` b/`, such as
   `lib b/x.txt`. It used to report `x.txt b/lib b/x.txt`. Nothing to do.
 - A carriage return inside a changed file can no longer add a name to
