@@ -264,8 +264,7 @@ export class GitRepository {
       args.push("--", ...query.paths);
     }
     const patch = await this.git(args, query);
-    const files = [...patch.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)].map((match) => match[2]!);
-    return { patch, files };
+    return { patch, files: diffFiles(patch) };
   }
 
   async branches(options?: CommandOptions): Promise<Branch[]> {
@@ -325,4 +324,28 @@ export class GitRepository {
     }
     await this.git(["push", "--progress", remote, ...(branch ? [branch] : [])], options);
   }
+}
+
+/**
+ * The files a patch changes, by the name each has afterwards.
+ *
+ * `diff --git a/X b/Y` cannot be split at ` b/`, because a path may contain it.
+ * A rename or a copy names its target on a line of its own; in every other
+ * header both halves are the same path, so its length says where it splits.
+ * Every line of a file's content starts with a space, `+` or `-`, so none of it
+ * can pass for one of these lines. The pattern avoids the `m` flag, which would
+ * also start a line after a carriage return inside that content.
+ */
+function diffFiles(patch: string): string[] {
+  const files: (string | null)[] = [];
+  for (const [, kind, text = ""] of patch.matchAll(/(?:^|\n)(diff --git|rename to|copy to) ([^\n]*)/g)) {
+    if (kind !== "diff --git") {
+      files[files.length - 1] = text;
+      continue;
+    }
+    const path = text.slice(2, 2 + (text.length - 5) / 2);
+    files.push(text === `a/${path} b/${path}` ? path : null);
+  }
+  // A path git writes in quotes is left out.
+  return files.filter((file): file is string => file !== null && !file.startsWith('"'));
 }

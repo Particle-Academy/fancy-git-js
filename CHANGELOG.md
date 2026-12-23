@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `diff()` names a file correctly when its path contains ` b/`, such as
+  `lib b/x.txt`. It used to report `x.txt b/lib b/x.txt`. Nothing to do.
+- A carriage return inside a changed file can no longer add a name to
+  `diff().files` that is not in the patch.
+
 ## [0.4.0] - 2026-12-22
 
 ### Fixed

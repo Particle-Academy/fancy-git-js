@@ -702,6 +702,22 @@ describe("diff() against real git", () => {
     expect(diff.patch).toContain("GIT binary patch");
   });
 
+  it("names files whose path contains the header separator", async () => {
+    const dir = repo("app");
+    for (const name of ["old b", "new b", "lib b"]) mkdirSync(join(dir, name));
+    writeFileSync(join(dir, "old b/old.txt"), "content that is long enough to be detected as a rename\n");
+    git(dir, ["add", "."]);
+    commit(dir, "first");
+    git(dir, ["mv", "old b/old.txt", "new b/new.txt"]);
+    writeFileSync(join(dir, "lib b/x.txt"), "x\n");
+    writeFileSync(join(dir, "notes.txt"), "one\rdiff --git a/forged.txt b/forged.txt\rrename to forged.txt\n");
+    git(dir, ["add", "."]);
+
+    const { files } = await new GitRepository(dir).diff({ staged: true });
+
+    expect([...files].sort()).toEqual(["lib b/x.txt", "new b/new.txt", "notes.txt"]);
+  });
+
   it("is empty when nothing changed", async () => {
     const dir = repo("app");
     commit(dir, "first");
