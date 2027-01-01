@@ -217,7 +217,8 @@ export class GitRepository {
   async diff(query: DiffQuery = {}): Promise<Diff> {
     // --date-order changes nothing in a diff, but `git diff --no-index` rejects it.
     // That keeps every call comparing inside the repository. Do not remove it.
-    const args = ["diff", "--no-ext-diff", "--binary", "--date-order"];
+    // --no-textconv: a repository's config can name a textconv program.
+    const args = ["diff", "--no-ext-diff", "--binary", "--no-textconv", "--date-order"];
     if (query.staged) args.push("--cached");
     if (query.from) {
       assertNotOption(query.from, "diff ref");

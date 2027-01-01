@@ -15,6 +15,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Git hooks no longer run by default. This can change behaviour.** A hook is a
+  program the repository itself names, so `NodeProcessRunner` now turns hooks
+  off for every command, including hooks set in your own git config. It also turns
+  off `core.fsmonitor`, diff `textconv` programs and signature checks in `log()`,
+  refuses the `fd::` transport, and never stops to ask for a password.
+
+  **What you must do:**
+  - If you need hooks during `commit()`, `checkout()`, `pull()` and `push()`, pass
+    `new NodeProcessRunner({ allowHooks: true })` to `GitRepository`, only for
+    repositories you trust.
+  - If you use Git LFS, you need that too: without hooks, `push()` does not upload
+    the LFS files.
+  - Use git 2.31 or newer. Older versions ignore these settings.
+  - If you wrote your own `ProcessRunner`, it does not get these settings. Set them
+    there yourself; the README lists them.
+
+  This does not make a repository folder from someone else safe to open. Content
+  filters, and the ssh, signing and login programs its config names, still run.
+
 - **`GitRepository.diff()` stays inside the repository.** A ref or path that leads
   outside the directory you gave `GitRepository` is refused with
   `invalid_argument`.
