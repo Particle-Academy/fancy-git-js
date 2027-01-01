@@ -247,7 +247,9 @@ export class GitRepository {
     // repository, which would make this method a way to read any file on the
     // machine, so the option pins every call to the repository.
     // --no-textconv: a repository's config can name a textconv program.
-    const args = ["diff", "--no-ext-diff", "--binary", "--no-textconv", "--date-order"];
+    // --submodule=short: git's default. The inline format starts a second git in the
+    // submodule, which these options do not reach.
+    const args = ["diff", "--no-ext-diff", "--binary", "--no-textconv", "--submodule=short", "--date-order"];
     if (query.staged) args.push("--cached");
     if (query.from) {
       assertNotOption(query.from, "diff ref");

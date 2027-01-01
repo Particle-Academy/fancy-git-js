@@ -67,13 +67,21 @@ const proposal = await repository.commit("Fix typo", { pendingMode: "propose" })
   Git LFS files. For a trusted repository that needs hooks, pass
   `new NodeProcessRunner({ allowHooks: true })`. Your own `ProcessRunner` must
   set `NodeProcessRunner.gitEnvironment()` itself. Needs git 2.31+.
+  This covers hooks set in git config as well as hook files. Git 2.54 may not have
+  the switch for config hooks (`hook.<event>.enabled`), so use a newer one.
 - **This does not make an untrusted repository folder safe to open.** These
   still run programs that the repository's own config names:
   - `filter.*` drivers, in `status()`, `diff()`, `stage()`, `commit()`,
     `checkout()` and `pull()`.
-  - `gpg.program`, in `commit()` when `commit.gpgSign` is on.
-  - `core.sshCommand`, `credential.helper` and a remote's `uploadpack` /
-    `receivepack`, in `fetch()`, `pull()` and `push()`.
+  - `gpg.program` or `gpg.ssh.defaultKeyCommand`, in `commit()` when
+    `commit.gpgSign` is on.
+  - `core.sshCommand`, `core.gitProxy`, `core.askPass`, `credential.helper`,
+    `core.alternateRefsCommand`, `gpg.program` when `push.gpgSign` is on, and a
+    remote's `vcs`, `uploadpack` and `receivepack`, in `fetch()`, `pull()` and
+    `push()`. In a partial clone, reads and `checkout()` can fetch too.
+  - `gc.recentObjectsHook`, when `fetch()` or `pull()` starts git's
+    automatic maintenance.
+  - `merge.*` drivers, in `pull()` when `merge.autoStash` is on.
 
   They are left on because Git LFS, signed commits and ordinary logins use
   them. A clone does not copy that config, but a repository folder someone
@@ -82,6 +90,8 @@ const proposal = await repository.commit("Fix typo", { pendingMode: "propose" })
   userinfo (http/https) or password (other schemes) removed, so replaying a
   proposal does not carry the credential. Use a named remote or a credential
   helper.
+- **`diff()` shows a submodule as its old and new commit**, whatever `diff.submodule`
+  says in git config.
 - **`diff()` stays inside the repository.** A ref or path that is absolute
   outside the repository directory, or climbs out of it with `..`, throws
   `invalid_argument`.

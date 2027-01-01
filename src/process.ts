@@ -13,6 +13,18 @@ export interface ProcessRunner {
   run(command: string, args: string[], options?: CommandOptions): Promise<ProcessResult>;
 }
 
+/**
+ * Every hook event git runs. core.hooksPath covers hook files only, and git 2.54 and
+ * newer also take hooks from config, so each event is switched off by name. Git
+ * versions without that switch ignore it.
+ */
+const HOOK_EVENTS = [
+  "applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit", "pre-merge-commit",
+  "prepare-commit-msg", "commit-msg", "post-commit", "pre-rebase", "post-checkout", "post-merge",
+  "pre-push", "pre-receive", "update", "proc-receive", "post-receive", "post-update",
+  "reference-transaction", "push-to-checkout", "pre-auto-gc", "post-rewrite", "post-index-change",
+];
+
 export interface NodeProcessRunnerOptions {
   /**
    * Run the repository's hooks. Off by default, because a hook is a program the
@@ -45,7 +57,10 @@ export class NodeProcessRunner implements ProcessRunner {
       ["protocol.ext.allow", "never"],
       ["protocol.fd.allow", "never"],
     ];
-    if (!this.allowHooks) settings.push(["core.hooksPath", "/dev/null"]);
+    if (!this.allowHooks) {
+      settings.push(["core.hooksPath", "/dev/null"]);
+      for (const event of HOOK_EVENTS) settings.push([`hook.${event}.enabled`, "false"]);
+    }
     const given = process.env.GIT_CONFIG_COUNT ?? "";
     const first = /^\d+$/.test(given) ? Number(given) : 0;
     const env: Record<string, string> = {};
