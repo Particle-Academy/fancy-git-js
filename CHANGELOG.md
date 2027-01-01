@@ -13,6 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **`GitRepository.diff()` stays inside the repository.** A ref or path that leads
+  outside the directory you gave `GitRepository` is refused with
+  `invalid_argument`.
+
+  **What you must do:** nothing, unless you pass paths relative to a parent of that
+  directory, or absolute paths spelled differently from it (through a symbolic
+  link, for example). Pass them relative to that directory instead.
+
 ## [0.2.1] - 2026-11-03
 
 Backport to the kit 0.4 maintenance line. This release is published under the
