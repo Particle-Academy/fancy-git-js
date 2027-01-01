@@ -202,6 +202,49 @@ describe("programs the repository's own config names", () => {
     expect(await use(new GitRepository(dir), "three")).toEqual([]);
   });
 
+  it("include no hook set in config", async (context) => {
+    const dir = repo("app");
+    commit(dir, "first");
+    const marker = join(root, "ran");
+    git(dir, ["config", "hook.mine.event", "post-checkout"]);
+    git(dir, ["config", "hook.mine.command", plant(marker)]);
+    for (const branch of ["one", "two", "three", "four"]) git(dir, ["branch", branch]);
+    git(dir, ["checkout", "-q", "one"]);
+    if (!existsSync(marker)) return context.skip("this git does not take hooks from config");
+    unlinkSync(marker);
+    git(dir, ["-c", "hook.post-checkout.enabled=false", "checkout", "-q", "two"]);
+    if (existsSync(marker)) return context.skip("this git has no switch for a hook event");
+
+    await new GitRepository(dir).checkout("three");
+    expect(existsSync(marker)).toBe(false);
+
+    await new GitRepository(dir, new NodeProcessRunner({ allowHooks: true })).checkout("four");
+    expect(existsSync(marker)).toBe(true);
+  });
+
+  it("include none a submodule's config names, in diff", async () => {
+    const library = repo("library");
+    writeFileSync(join(library, "a.txt"), "1\n");
+    git(library, ["add", "."]);
+    commit(library, "first");
+    const dir = repo("app");
+    git(dir, ["-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library, "library"]);
+    commit(dir, "first");
+    const submodule = join(dir, "library");
+    writeFileSync(join(submodule, "a.txt"), "2\n");
+    git(submodule, ["add", "."]);
+    commit(submodule, "second");
+    const marker = join(root, "ran");
+    git(submodule, ["config", "diff.external", `${plant(marker)}; true`]);
+    git(dir, ["config", "diff.submodule", "diff"]);
+    git(dir, ["diff", "--no-ext-diff", "--no-textconv"], true);
+    expect(existsSync(marker), "the control did not fire").toBe(true);
+    unlinkSync(marker);
+
+    expect((await new GitRepository(dir).diff()).files).toEqual(["library"]);
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it("include no fd:: transport on a configured remote", async () => {
     const dir = repo("app");
     git(dir, ["config", "remote.evil.url", "fd::17"]);
@@ -217,7 +260,7 @@ describe("programs the repository's own config names", () => {
     const pairs: Record<string, string> = {};
     for (let i = 1; i < Number(env.GIT_CONFIG_COUNT); i += 1) pairs[env[`GIT_CONFIG_KEY_${i}`]!] = env[`GIT_CONFIG_VALUE_${i}`]!;
 
-    expect(env.GIT_CONFIG_COUNT).toBe("6");
+    expect(env.GIT_CONFIG_COUNT).toBe("28");
     expect(env.GIT_CONFIG_KEY_0).toBeUndefined();
     expect(pairs).toEqual({
       "core.fsmonitor": "false",
@@ -225,9 +268,33 @@ describe("programs the repository's own config names", () => {
       "protocol.ext.allow": "never",
       "protocol.fd.allow": "never",
       "core.hooksPath": "/dev/null",
+      "hook.applypatch-msg.enabled": "false",
+      "hook.pre-applypatch.enabled": "false",
+      "hook.post-applypatch.enabled": "false",
+      "hook.pre-commit.enabled": "false",
+      "hook.pre-merge-commit.enabled": "false",
+      "hook.prepare-commit-msg.enabled": "false",
+      "hook.commit-msg.enabled": "false",
+      "hook.post-commit.enabled": "false",
+      "hook.pre-rebase.enabled": "false",
+      "hook.post-checkout.enabled": "false",
+      "hook.post-merge.enabled": "false",
+      "hook.pre-push.enabled": "false",
+      "hook.pre-receive.enabled": "false",
+      "hook.update.enabled": "false",
+      "hook.proc-receive.enabled": "false",
+      "hook.post-receive.enabled": "false",
+      "hook.post-update.enabled": "false",
+      "hook.reference-transaction.enabled": "false",
+      "hook.push-to-checkout.enabled": "false",
+      "hook.pre-auto-gc.enabled": "false",
+      "hook.post-rewrite.enabled": "false",
+      "hook.post-index-change.enabled": "false",
     });
     expect(env.GIT_TERMINAL_PROMPT).toBe("0");
-    expect(Object.values(new NodeProcessRunner({ allowHooks: true })["gitEnvironment"]())).not.toContain("core.hooksPath");
+    const allowed = new NodeProcessRunner({ allowHooks: true })["gitEnvironment"]();
+    expect(allowed.GIT_CONFIG_COUNT).toBe("5");
+    expect(Object.values(allowed)).not.toContain("core.hooksPath");
   });
 
   it("include no textconv in diff's arguments", async () => {

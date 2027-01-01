@@ -27,7 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     repositories you trust.
   - If you use Git LFS, you need that too: without hooks, `push()` does not upload
     the LFS files.
-  - Use git 2.31 or newer. Older versions ignore these settings.
+  - Use git 2.31 or newer. Older versions ignore these settings. If you have git 2.54,
+    move to a newer one: 2.54 may still run hooks that are set in git config.
+  - If you set `diff.submodule` in your git config, `diff()` no longer uses it. It
+    always shows a submodule as its old and new commit.
   - If you wrote your own `ProcessRunner`, it does not get these settings. Set them
     there yourself; the README lists them.
 

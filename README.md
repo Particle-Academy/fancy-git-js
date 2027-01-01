@@ -19,17 +19,21 @@ with code `not_found`. To use a particular git, give `GitRepository` your own
 Hooks are off by default, because a hook is a program the repository itself names.
 For a repository you trust that needs them (Git LFS does, to upload files on
 `push()`), give `GitRepository` a `new NodeProcessRunner({ allowHooks: true })`.
-`NodeProcessRunner` also turns off `core.fsmonitor`, `log.showSignature`, the `ext::` and `fd::`
-transports and password prompts. It needs git 2.31 or newer. A `ProcessRunner` of
-your own gets none of this: set `core.hooksPath=/dev/null`,
-`core.fsmonitor=false`, `log.showSignature=false`, `protocol.ext.allow=never` and
-`protocol.fd.allow=never` through git's `GIT_CONFIG_COUNT` variables, and
-`GIT_TERMINAL_PROMPT=0`.
+`NodeProcessRunner` also turns off `core.fsmonitor`, `log.showSignature`, the `ext::`
+and `fd::` transports and password prompts. It needs git 2.31 or newer. Hooks set in
+git config, which git takes from 2.54 on, are switched off by git's
+`hook.<event>.enabled` setting; 2.54 itself may not have it, so use a newer one.
+
+A `ProcessRunner` of your own gets none of this. Set `core.hooksPath=/dev/null`,
+`hook.<event>.enabled=false` for each hook event, `core.fsmonitor=false`,
+`log.showSignature=false`, `protocol.ext.allow=never` and `protocol.fd.allow=never`
+through git's `GIT_CONFIG_COUNT` variables, and `GIT_TERMINAL_PROMPT=0`.
 
 This does not make a repository folder from someone else safe to open. Programs its
 config names for content filters (in `status()`, `diff()`, `stage()`, `commit()`,
 `checkout()` and `pull()`), for signing in `commit()`, and for ssh and logins still
-run, because Git LFS, signed commits and ordinary logins need them. Open such a folder only in a sandbox.
+run, because Git LFS, signed commits and ordinary logins need them. Open such a
+folder only in a sandbox.
 
 Mutations support `{ pendingMode: "propose" }`, returning a JSON-friendly
 proposal without changing the repository. Provider integrations are separate

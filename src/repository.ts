@@ -218,7 +218,9 @@ export class GitRepository {
     // --date-order changes nothing in a diff, but `git diff --no-index` rejects it.
     // That keeps every call comparing inside the repository. Do not remove it.
     // --no-textconv: a repository's config can name a textconv program.
-    const args = ["diff", "--no-ext-diff", "--binary", "--no-textconv", "--date-order"];
+    // --submodule=short: git's default. The inline format starts a second git in the
+    // submodule, which these options do not reach.
+    const args = ["diff", "--no-ext-diff", "--binary", "--no-textconv", "--submodule=short", "--date-order"];
     if (query.staged) args.push("--cached");
     if (query.from) {
       assertNotOption(query.from, "diff ref");
