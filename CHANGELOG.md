@@ -45,6 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directory, or absolute paths spelled differently from it (through a symbolic
   link, for example). Pass them relative to that directory instead.
 
+- **Error messages hide more kinds of credentials.**
+  Credential headers, tokens in query strings and assignments such
+  as `password=`, and more GitHub and GitLab token kinds are now covered.
+
+  **What you must do:** nothing, unless you match on the redacted text. A header now
+  keeps its name and scheme (`Authorization: Bearer [REDACTED]`), and the word after
+  "token" or "password" in an ordinary sentence is no longer removed.
+
 ## [0.2.1] - 2026-11-03
 
 Backport to the kit 0.4 maintenance line. This release is published under the
