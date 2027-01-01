@@ -53,6 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps its name and scheme (`Authorization: Bearer [REDACTED]`), and the word after
   "token" or "password" in an ordinary sentence is no longer removed.
 
+- **A proposal no longer repeats a credential from a remote URL.** With
+  `pendingMode: "propose"`, `fetch()`, `pull()` and `push()` now show the remote
+  without its credential. Running the operation still uses the remote as you gave it.
+
+  **What you must do:** nothing, unless you run a proposal's `remote` argument later.
+  It no longer carries the credential, so use a named remote or a git credential
+  helper.
+
 ## [0.2.1] - 2026-11-03
 
 Backport to the kit 0.4 maintenance line. This release is published under the

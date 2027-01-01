@@ -12,6 +12,7 @@ import { GitError } from "../src/errors.js";
 import { NodeProcessRunner } from "../src/process.js";
 import { GitRepository } from "../src/repository.js";
 import { StubProcessRunner } from "../src/testing.js";
+import type { OperationProposal } from "../src/types.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -301,6 +302,36 @@ describe("programs the repository's own config names", () => {
     const runner = new StubProcessRunner([""]);
     await new GitRepository(".", runner).diff();
     expect(runner.calls[0]!.args).toEqual(expect.arrayContaining(["--no-textconv", "--no-ext-diff"]));
+  });
+});
+
+describe("proposals", () => {
+  it("never echo a credential in a remote", async () => {
+    const secret = "hunter2-not-a-shape";
+    const runner = new StubProcessRunner();
+    const repository = new GitRepository(".", runner);
+    const propose = { pendingMode: "propose" } as const;
+    const remotes: Record<string, string> = {
+      [`https://user:${secret}@example.com/a/b.git`]: "https://example.com/a/b.git",
+      [`HTTPS://${secret}@example.com/a/b.git`]: "HTTPS://example.com/a/b.git",
+      [`https://user:${secret}@proxy@example.com/a`]: "https://example.com/a",
+      [`ssh://git:${secret}@example.com/a/b`]: "ssh://git@example.com/a/b",
+      [`https://example.com/a?access_token=${secret}`]: "https://example.com/a?access_token=[REDACTED]",
+    };
+    for (const [remote, shown] of Object.entries(remotes)) {
+      for (const proposal of [
+        await repository.fetch(remote, propose),
+        await repository.pull(remote, "main", propose),
+        await repository.push(remote, "main", propose),
+      ]) {
+        expect(JSON.stringify(proposal)).not.toContain(secret);
+        expect((proposal as OperationProposal).arguments.remote).toBe(shown);
+      }
+    }
+    for (const remote of ["origin", "https://example.com:8080/a/b.git", "ssh://git@example.com:22/a/b", "git@example.com:a/b.git", "../peer"]) {
+      expect(await repository.fetch(remote, propose)).toEqual({ operation: "fetch", arguments: { remote }, summary: `Fetch ${remote}` });
+    }
+    expect(runner.calls).toHaveLength(0);
   });
 });
 
