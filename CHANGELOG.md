@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-01
+
+Backport of security fixes to the kit 0.4 maintenance line. This release is published under the
+`0.4-maintenance` dist-tag and does not move `latest`.
+
 ### Security
 
 - **Git hooks no longer run by default. This can change behaviour.** A hook is a
